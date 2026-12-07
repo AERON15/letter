@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A letter</title>
+<meta name="theme-color" content="#000000">
+<style>
+/* VOICE   hushed and tender: a letter found under the night sky
+   IDEA    a sealed envelope that waits to be opened, then gives a rose
+   PICTURE the ASCII animation itself, filling the screen
+   COLOUR  black night, one lavender accent taken from the heart's glow
+   TYPE    a system monospace to echo the characters, one small size
+   LAYOUT  one full-bleed stage, a whispered hint near the bottom edge */
+:root{color-scheme:dark;--ink:#d9bfff;--glow:rgba(176,92,255,.65)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#000;color:var(--ink);overflow:hidden;
+  font:15px/1.4 ui-monospace,"Cascadia Mono",Consolas,Menlo,"DejaVu Sans Mono",monospace}
+#stage{position:fixed;inset:0;cursor:pointer;outline:none;touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+#stage:focus-visible{box-shadow:inset 0 0 0 2px rgba(200,160,255,.45)}
+#stage video,#stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;
+  opacity:0;pointer-events:none;background:#000}
+#stage .on{opacity:1}
+#hint{position:fixed;left:0;right:0;bottom:max(28px,7vh);margin:0;text-align:center;
+  letter-spacing:.06em;text-shadow:0 0 12px var(--glow);opacity:0;transition:opacity .9s;
+  pointer-events:none}
+#hint.on{opacity:.85;animation:breathe 2.6s ease-in-out infinite}
+#hint.quiet{animation:none}
+@keyframes breathe{50%{opacity:.35}}
+#again{position:fixed;left:50%;bottom:max(20px,6vh);transform:translateX(-50%);min-height:44px;
+  padding:0 20px;border:1px solid rgba(200,160,255,.3);border-radius:22px;background:rgba(0,0,0,.4);
+  color:var(--ink);font:inherit;letter-spacing:.06em;cursor:pointer;opacity:0;pointer-events:none;
+  transition:opacity 1.2s}
+#again.on{opacity:.75;pointer-events:auto}
+#again:hover{opacity:1}
+#again:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){#hint.on{animation:none}}
+</style>
+<script id="manifest" type="application/json">{"wide":{"width":1920,"height":1152,"intro":{"src":"wide-intro.mp4","bytes":657766,"duration":3.7},"idle":{"src":"wide-idle.mp4","bytes":319558,"duration":4.6},"open":{"src":"wide-open.mp4","bytes":1106214,"duration":10.6333},"hold":{"src":"wide-hold.mp4","bytes":260016,"duration":6.9667},"poster":"wide-poster.png","rest":[[0.267,0.75],[1.417,1.9],[2.567,3.05],[3.717,4.2]]},"tall":{"width":1080,"height":1728,"intro":{"src":"tall-intro.mp4","bytes":538507,"duration":3.7},"idle":{"src":"tall-idle.mp4","bytes":273576,"duration":4.6},"open":{"src":"tall-open.mp4","bytes":914286,"duration":10.6333},"hold":{"src":"tall-hold.mp4","bytes":215206,"duration":6.9667},"poster":"tall-poster.png","rest":[[0.267,0.75],[1.417,1.9],[2.567,3.05],[3.717,4.2]]}}</script>
+</head>
+<body>
+<main id="stage" role="button" tabindex="0" aria-label="A sealed letter. Open it.">
+  <img id="still" alt="">
+  <video id="intro" muted playsinline preload="auto"></video>
+  <video id="idle" muted playsinline preload="auto" loop></video>
+  <video id="open" muted playsinline preload="auto"></video>
+  <video id="hold" muted playsinline preload="auto" loop></video>
+</main>
+<p id="hint" class="on quiet" aria-live="polite">loading</p>
+<button id="again" type="button">read again</button>
+<script>
+{
+const $ = id => document.getElementById(id);
+const stage = $('stage'), hint = $('hint'), again = $('again'), still = $('still');
+const M = JSON.parse($('manifest').textContent);
+const L = M[innerHeight > innerWidth ? 'tall' : 'wide'] || M.wide || M.tall;
+const V = {intro: $('intro'), idle: $('idle'), open: $('open'), hold: $('hold')};
+const verb = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'click' : 'tap';
+const busy = new Set();
+let state = 'loading', want = false, openReady = false, unlocked = false, shown = null;
+
+function say(text, quiet) {
+  hint.textContent = text;
+  hint.classList.toggle('on', !!text);
+  hint.classList.toggle('quiet', !!quiet);
+}
+
+// Make el the only visible layer.  With fade (seconds) it fades in over the
+// current picture, which keeps playing underneath until the fade is done.
+function show(el, fade = 0) {
+  el.style.transition = fade ? `opacity ${fade}s` : '';
+  el.classList.add('on');
+  shown = el;
+  const drop = () => {
+    for (const e of [still, ...Object.values(V)]) {
+      if (e === shown) continue;
+      e.classList.remove('on');
+      if (e.pause) e.pause();
+    }
+  };
+  if (fade) setTimeout(drop, fade * 1000 + 60); else drop();
+}
+
+// Start clip v from its first frame; reveal it once it is really playing.
+async function cut(v, fade = 0) {
+  busy.add(v);
+  v.currentTime = 0;
+  try { await v.play(); } catch (e) { busy.delete(v); return false; }
+  busy.delete(v);
+  show(v, fade);
+  return true;
+}
+
+// Fetch a clip whole, so playback never waits on the network mid-scene.
+async function fetchClip(k, onBytes) {
+  const c = L[k];
+  try {
+    const r = await fetch(c.src);
+    if (!r.ok || !r.body) throw new Error(r.status);
+    const rd = r.body.getReader(), parts = [];
+    for (;;) {
+      const {done, value} = await rd.read();
+      if (done) break;
+      parts.push(value);
+      if (onBytes) onBytes(value.length);
+    }
+    V[k].src = URL.createObjectURL(new Blob(parts, {type: 'video/mp4'}));
+  } catch (e) {
+    V[k].src = c.src;              // let the browser stream it instead
+  }
+}
+
+async function intro() {
+  state = 'intro';
+  again.classList.remove('on');
+  say('');
+  if (!await cut(V.intro)) await stillMode();
+}
+
+async function toIdle() {
+  if (state !== 'intro') return;
+  state = 'idle';
+  if (!await cut(V.idle)) return stillMode();
+  setTimeout(() => { if (state === 'idle' && !want) say(verb + ' the letter'); }, 600);
+}
+
+// Autoplay refused (e.g. iPhone low-power mode): show the sealed letter as a
+// still, and let the tap itself start the opening.
+async function stillMode() {
+  state = 'loading';
+  await rest;
+  still.src = L.poster;
+  show(still);
+  for (const k in V) V[k].pause();
+  state = 'still';
+  say(verb + ' the letter');
+}
+
+async function open() {
+  state = 'open';
+  say('');
+  if (!await cut(V.open, 0.25)) { state = 'loading'; await stillMode(); }
+}
+
+async function toHold() {
+  if (state !== 'open') return;
+  state = 'hold';
+  await cut(V.hold);               // if refused, the last frame (the rose) stays
+  setTimeout(() => { if (state === 'hold') again.classList.add('on'); }, 4000);
+}
+
+// Inside a tap, start and stop the later clips once, so browsers that need a
+// gesture for playback let them play on cue.
+function unlock() {
+  if (unlocked || !openReady) return;
+  unlocked = true;
+  for (const v of [V.open, V.hold]) {
+    if (busy.has(v) || !v.paused) continue;
+    v.play().then(() => {
+      if (!busy.has(v) && shown !== v) { v.pause(); v.currentTime = 0; }
+    }, () => {});
+  }
+}
+
+function tap() {
+  if (!['loading', 'intro', 'idle', 'still'].includes(state) || want) return;
+  want = true;
+  say('');
+  if (state === 'still') open();
+  unlock();
+}
+
+// Open only while the idle heart rests between beats, as it does in the first
+// frame of "open", so the heart never jumps.
+const resting = t => L.rest.some(([a, b]) => a <= t && t <= b);
+
+function watch() {
+  requestAnimationFrame(watch);
+  if (state === 'idle' && want && openReady && resting(V.idle.currentTime)) open();
+}
+
+stage.addEventListener('click', tap);
+stage.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); }
+});
+again.addEventListener('click', e => {
+  e.stopPropagation();
+  want = false;
+  intro();
+});
+V.intro.addEventListener('ended', toIdle);
+V.open.addEventListener('ended', toHold);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && shown && shown.tagName === 'VIDEO' && shown.paused && !shown.ended)
+    shown.play().catch(() => {});
+});
+
+const total = L.intro.bytes + L.idle.bytes;
+let got = 0;
+const progress = n => {
+  got += n;
+  say('loading ' + Math.min(99, Math.round(got / total * 100)) + '%', true);
+};
+const first = Promise.all([fetchClip('intro', progress), fetchClip('idle', progress)]);
+const rest = first.then(() => Promise.all([fetchClip('open'), fetchClip('hold')]))
+  .then(() => { openReady = true; });
+first.then(intro);
+requestAnimationFrame(watch);
+}
+</script>
+</body>
+</html>
