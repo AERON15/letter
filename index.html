@@ -38,7 +38,7 @@ body{margin:0;background:#000;color:var(--ink);overflow:hidden;
 #again:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){#hint.on{animation:none}}
 </style>
-<script id="manifest" type="application/json">{"wide":{"width":1920,"height":1152,"intro":{"src":"wide-intro.mp4","bytes":657766,"duration":3.7},"idle":{"src":"wide-idle.mp4","bytes":319558,"duration":4.6},"open":{"src":"wide-open.mp4","bytes":1106214,"duration":10.6333},"hold":{"src":"wide-hold.mp4","bytes":260016,"duration":6.9667},"poster":"wide-poster.png","rest":[[0.267,0.75],[1.417,1.9],[2.567,3.05],[3.717,4.2]],"rose":"wide-rose.png"},"tall":{"width":1080,"height":1728,"intro":{"src":"tall-intro.mp4","bytes":538507,"duration":3.7},"idle":{"src":"tall-idle.mp4","bytes":273576,"duration":4.6},"open":{"src":"tall-open.mp4","bytes":914286,"duration":10.6333},"hold":{"src":"tall-hold.mp4","bytes":215206,"duration":6.9667},"poster":"tall-poster.png","rest":[[0.267,0.75],[1.417,1.9],[2.567,3.05],[3.717,4.2]],"rose":"tall-rose.png"}}</script>
+<script id="manifest" type="application/json">{"wide":{"width":1920,"height":1152,"intro":{"src":"wide-intro.mp4","bytes":370957,"duration":3.7},"idle":{"src":"wide-idle.mp4","bytes":193071,"duration":4.6},"open":{"src":"wide-open.mp4","bytes":642720,"duration":10.6333},"hold":{"src":"wide-hold.mp4","bytes":150891,"duration":6.9667},"poster":"wide-poster.png","rose":"wide-rose.png","rest":[[0.267,0.75],[1.417,1.9],[2.567,3.05],[3.717,4.2]]},"tall":{"width":1080,"height":1728,"intro":{"src":"tall-intro.mp4","bytes":302919,"duration":3.7},"idle":{"src":"tall-idle.mp4","bytes":160946,"duration":4.6},"open":{"src":"tall-open.mp4","bytes":529784,"duration":10.6333},"hold":{"src":"tall-hold.mp4","bytes":125662,"duration":6.9667},"poster":"tall-poster.png","rose":"tall-rose.png","rest":[[0.267,0.75],[1.417,1.9],[2.567,3.05],[3.717,4.2]]}}</script>
 </head>
 <body>
 <main id="stage" role="button" tabindex="0" aria-label="A sealed letter. Open it.">
@@ -63,7 +63,7 @@ const L = M[portrait ? 'tall' : 'wide'] || M.wide || M.tall;
 // On the live site the videos and pictures come from jsDelivr, a fast CDN that
 // mirrors this GitHub repo (GitHub Pages alone is slow in some regions).  If
 // the CDN fails, the page falls back to its own copies.
-const CDN = 'https://cdn.jsdelivr.net/gh/AERON15/letter@e73fb8d/';
+const CDN = 'https://cdn.jsdelivr.net/gh/AERON15/letter@41a8b49/';
 let base = /github\.io$/.test(location.hostname) ? CDN : '';
 const url = f => base + f;
 const verb = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'click' : 'tap';
