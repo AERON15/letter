@@ -42,8 +42,8 @@ body{margin:0;background:#000;color:var(--ink);overflow:hidden;
 </head>
 <body>
 <main id="stage" role="button" tabindex="0" aria-label="A sealed letter. Open it.">
-  <video id="vid" muted playsinline webkit-playsinline preload="auto"></video>
-  <img id="still" alt="">
+  <video id="vid" muted playsinline webkit-playsinline preload="auto" crossorigin="anonymous"></video>
+  <img id="still" alt="" crossorigin="anonymous">
   <canvas id="freeze"></canvas>
 </main>
 <p id="hint" class="on quiet" aria-live="polite">loading</p>
@@ -60,6 +60,12 @@ const vid = $('vid'), still = $('still'), freeze = $('freeze');
 const M = JSON.parse($('manifest').textContent);
 const portrait = (innerHeight || screen.height) > (innerWidth || screen.width);
 const L = M[portrait ? 'tall' : 'wide'] || M.wide || M.tall;
+// On the live site the videos and pictures come from jsDelivr, a fast CDN that
+// mirrors this GitHub repo (GitHub Pages alone is slow in some regions).  If
+// the CDN fails, the page falls back to its own copies.
+const CDN = 'https://cdn.jsdelivr.net/gh/AERON15/letter@e73fb8d/';
+let base = /github\.io$/.test(location.hostname) ? CDN : '';
+const url = f => base + f;
 const verb = matchMedia('(hover: hover) and (pointer: fine)').matches ? 'click' : 'tap';
 let state = 'loading', want = false, token = 0, clip = null, timers = [];
 
@@ -106,7 +112,7 @@ function play(name, loop) {
   cancelWarm(name);
   freezeFrame();
   vid.loop = loop;
-  vid.src = L[name].src;
+  vid.src = url(L[name].src);
   let p;
   try { p = vid.play(); } catch (e) { return Promise.resolve('failed'); }
   return Promise.resolve(p).then(
@@ -115,7 +121,12 @@ function play(name, loop) {
       show(vid);
       return 'ok';
     }),
-    err => my !== token ? 'stale' : err && err.name === 'NotAllowedError' ? 'blocked' : 'failed');
+    err => {
+      if (my !== token) return 'stale';
+      if (err && err.name === 'NotAllowedError') return 'blocked';
+      if (base) { base = ''; return play(name, loop); }   // CDN failed: use our own copy
+      return 'failed';
+    });
 }
 
 function begin() {
@@ -153,8 +164,8 @@ function stillMode() {
   // ask for the tap only once the letter is actually on screen
   const ready = () => { if (state === 'still') say(verb + ' the letter'); };
   still.onload = ready;
-  still.onerror = ready;
-  still.src = L.poster;
+  still.onerror = () => { if (base) { base = ''; still.src = url(L.poster); } else ready(); };
+  still.src = url(L.poster);
   if (still.complete && still.naturalWidth) ready();
 }
 
@@ -187,7 +198,7 @@ function roseStill() {
   state = 'hold';
   say('');
   still.onload = still.onerror = null;
-  still.src = L.rose;
+  still.src = url(L.rose);
   show(still);
   play('hold', true);
   later(4000, () => { if (state === 'hold') again.classList.add('on'); });
@@ -202,7 +213,7 @@ let warming = null;
 function warm(key) {
   const ctrl = window.AbortController ? new AbortController() : null;
   warming = {key: key, ctrl: ctrl};
-  fetch(L[key].src, ctrl ? {signal: ctrl.signal} : {})
+  fetch(url(L[key].src), ctrl ? {signal: ctrl.signal} : {})
     .then(r => r.arrayBuffer())
     .then(() => { warmed.add(key); }, () => {})
     .then(() => { if (warming && warming.key === key) warming = null; });
